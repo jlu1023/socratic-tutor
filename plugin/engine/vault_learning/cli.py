@@ -39,14 +39,15 @@ from pathlib import Path
 from .graph import (CourseGraph, canonical_code, course_moc_rel, course_of, course_spec, in_any_course,
                     kind_of, roadmap_courses)
 from . import relearn
-from .history import CUES, append_log, easy, last_cues, last_results, read_log, stats
+from .history import CUES, append_log, easy, last_cues, last_results, read_log, stats, weak
+from .lock import Busy, writing
 from .schedule import exam_cap, exams_ahead, read_exams
 from .index import write_index
 from .primer_check import check_all
 from .proofs import apply_proof_result, proofs_due, read_proof_progress, read_proof_state, write_proof_state
 from .units import CourseUnits
 from .render import OBSIDIAN_MARKERS, PLAIN_MARKERS, Renderer
-from .state import (LEVELS, apply_result, apply_slip, teach_back_due, read_error_log, read_learner_model, read_progress,
+from .state import (LEVELS, apply_result, apply_slip, can_master, read_error_log, read_learner_model, read_progress,
                     read_state, write_state)
 from . import config, miniyaml
 from .library import connect as connect_library, scan as library_scan
@@ -392,7 +393,7 @@ def due_items(v: Vault, which: str | None, today: dt.date, limit: int, order: st
     errors = read_error_log(v)
     model = read_learner_model(v)
     log = read_log(v)
-    cues, results = last_cues(log), last_results(log)
+    cues, results, shaky = last_cues(log), last_results(log), weak(log)
     waiting = [r for r in relearn.read_relearn(v) if r["course"] in courses]
     held = {r["path"] for r in waiting}
     held_names = {(r["course"].upper(), r["note"]) for r in waiting}
@@ -416,7 +417,8 @@ def due_items(v: Vault, which: str | None, today: dt.date, limit: int, order: st
                               "stale": is_stale(state, overdue, today, stale_days),
                               "errors_logged": err_count.get(name, 0),
                               "last_result": results.get(name),
-                              "teach_back": teach_back_due(s, today),
+                              "weak": shaky.get(name),
+                              "can_master": can_master(s, today),
                               "last_cue": (cues.get(name) or [None])[-1],
                               "held_as": (model.get(name) or [{}])[-1].get("text")})
     items.sort(key=lambda x: (-(x["overdue_days"] + 3 * x["errors_logged"]), x["state"]["last_quizzed"] or ""))
@@ -503,7 +505,9 @@ def main(argv=None) -> int:
     p.add_argument("--repeat", action="store_true",
                    help="with --result slip: the same piece slipped again; counts as one fail in total")
     p.add_argument("--teach-back", action="store_true",
-                   help="the learner explained the note in their own words; the only way to mastered")
+                   help="the learner explained the note in their own words: makes a note secure for 21 days mastered")
+    p.add_argument("--exam", action="store_true",
+                   help="tested by a part of an exam-style question: a pass makes a note secure for 21 days mastered")
     p.add_argument("--stage", type=int, choices=[1, 2, 3, 4], default=None,
                    help="proof notes only: the scaffold stage attempted")
     p.add_argument("--confidence", type=int, choices=[1, 2, 3, 4, 5], default=None,
@@ -534,10 +538,17 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
+    writes = (args.cmd == "record" or (args.cmd == "relearn" and args.action != "list")
+              or (args.cmd == "anki" and args.action == "pull"))
     try:
+        if writes:      # the notes are read inside the lock, so nothing is stale
+            with writing(resolve_root(args.vault, args.state_dir)):
+                return _run(args)
         return _run(args)
     except EngineError as e:
         out = e.payload
+    except Busy as e:
+        out = {"error": str(e)}
     except miniyaml.YAMLError as e:
         out = {"error": f"could not read YAML: {e}"}
     except (PermissionError, ValueError, OSError, UnicodeDecodeError) as e:
@@ -603,10 +614,10 @@ def _run(args) -> int:
     elif args.cmd == "grill":
         out = grill_json(v, args.course, today, args.limit)
     elif args.cmd == "show":
-        out = show_json(v, args.note)
+        out = show_json(v, args.note, today)
     elif args.cmd == "record":
         out = record_json(v, args.note, args.result, today, args.stage, args.confidence, args.cue,
-                          piece=args.piece, repeat=args.repeat, teach_back=args.teach_back)
+                          piece=args.piece, repeat=args.repeat, teach_back=args.teach_back, exam=args.exam)
     elif args.cmd == "anki":
         out = anki_json(v, args.action, args.course, today, args.dry_run)
     elif args.cmd == "stats":
@@ -676,10 +687,11 @@ def doctor_json() -> dict:
     }
 
 
-def show_json(v: Vault, name: str) -> dict:
+def show_json(v: Vault, name: str, today: dt.date) -> dict:
     rel = _find_note(v, name)
     stem = Path(rel).stem
     out = {"note": rel, "state": read_state(v, rel).to_json(), "human_authored": v.note(rel).human_authored,
+           "can_master": can_master(read_state(v, rel), today),
            "last_cues": last_cues(read_log(v)).get(stem, [])[-3:],
            "held_as": read_learner_model(v).get(stem, [])[-2:]}
     if kind_of(v.note(rel)) == "proof":
@@ -689,22 +701,23 @@ def show_json(v: Vault, name: str) -> dict:
 
 def record_json(v: Vault, name: str, result: str, today: dt.date, stage: int | None = None,
                 confidence: int | None = None, cue: str | None = None, piece: bool = False,
-                repeat: bool = False, teach_back: bool = False) -> dict:
+                repeat: bool = False, teach_back: bool = False, exam: bool = False) -> dict:
     return record_result(v, _find_note(v, name), result == "pass", today, stage=stage,
                          confidence=confidence, cue=cue, slip=result == "slip", piece=piece,
-                         repeat=repeat, teach_back=teach_back)
+                         repeat=repeat, teach_back=teach_back, exam=exam)
 
 
 def record_result(v: Vault, rel: str, passed: bool, today: dt.date, stage: int | None = None,
                   confidence: int | None = None, cue: str | None = None, source: str = "cli",
                   exams: dict | None = None, slip: bool = False, piece: bool = False,
-                  repeat: bool = False, teach_back: bool = False) -> dict:
+                  repeat: bool = False, teach_back: bool = False, exam: bool = False) -> dict:
     """Apply one result to the note at `rel`, move the next review before the course's
     exam if needed (schedule.py) and log the attempt in record-log.csv.
 
     `slip`: one small piece was wrong (`passed` is then ignored), `repeat` the same piece
     again. `piece`: a pass on the check that follows a slip. `teach_back`: the learner
-    explained the note. The last three are logged in the row's `source`."""
+    explained the note. `exam`: the note was tested by a part of an exam-style question; only
+    these two make a secure note mastered. The last four are logged in the row's `source`."""
     note = v.note(rel)
     is_proof = kind_of(note) == "proof"
     if is_proof and stage is None:
@@ -715,22 +728,24 @@ def record_result(v: Vault, rel: str, passed: bool, today: dt.date, stage: int |
         raise EngineError(f"--confidence must be 1 to 5, not {confidence}")
     if cue is not None and cue not in CUES:
         raise EngineError(f"--cue must be one of {', '.join(CUES)}, not '{cue}'")
-    if is_proof and (slip or piece or teach_back):
-        raise EngineError("a proof attempt is pass or fail: --result slip, --piece and --teach-back are for other notes")
+    if is_proof and (slip or piece or teach_back or exam):
+        raise EngineError("a proof attempt is pass or fail: --result slip, --piece, --teach-back and --exam are for other notes")
     if piece and (slip or not passed):
         raise EngineError("--piece goes with --result pass: the check after a slip")
     if repeat and not slip:
         raise EngineError("--repeat goes with --result slip: the same piece slipped again")
     if teach_back and (slip or piece):
         raise EngineError("--teach-back goes with --result pass or fail")
-    source = "piece" if piece else "repeat" if repeat else "teach-back" if teach_back else source
+    if exam and (piece or teach_back):
+        raise EngineError("--exam goes with a result on an exam-style question, not with --piece or --teach-back")
+    source = "piece" if piece else "repeat" if repeat else "teach-back" if teach_back else "exam" if exam else source
     result = "slip" if slip else "pass" if passed else "fail"
     course = course_of(rel)
-    exam = (read_exams(v) if exams is None else exams).get(course) if course else None
+    exam_day = (read_exams(v) if exams is None else exams).get(course) if course else None
     if is_proof:
         before = read_proof_state(v, rel)
         after = apply_proof_result(before, passed, stage, today)
-        after.proof_review, capped = exam_cap(after.proof_review, today, exam, rel)
+        after.proof_review, capped = exam_cap(after.proof_review, today, exam_day, rel)
         where = write_proof_state(v, rel, after)
         lvl, rung, last, due, review = (before.proof_level, before.proof_stage, before.proof_last,
                                         before.proof_review, after.proof_review)
@@ -739,8 +754,8 @@ def record_result(v: Vault, rel: str, passed: bool, today: dt.date, stage: int |
         waited = ((today - before.last_quizzed).days
                   if before.last_quizzed and easy(read_log(v), course or "", note.name) else 0)
         after = (apply_slip(before, today, repeat) if slip
-                 else apply_result(before, passed, today, confidence, piece, teach_back, waited))
-        after.review, capped = exam_cap(after.review, today, exam, rel)
+                 else apply_result(before, passed, today, confidence, piece, teach_back, waited, exam))
+        after.review, capped = exam_cap(after.review, today, exam_day, rel)
         where = write_state(v, rel, after)
         lvl, rung, last, due, review = (before.mastery, before.review_interval, before.last_quizzed,
                                         before.review, after.review)
@@ -760,8 +775,8 @@ def record_result(v: Vault, rel: str, passed: bool, today: dt.date, stage: int |
         out["cue"] = cue
     if passed and not slip and not piece and not is_proof and relearn.drop(v, [rel]):
         out["relearnt"] = True      # off the relearn list, back into the ordinary reviews
-    if not is_proof and passed and not teach_back and teach_back_due(before, today):
-        out["teach_back_due"] = "still secure: only a teach-back (--teach-back) makes it mastered"
+    if not is_proof and passed and not (exam or teach_back) and can_master(before, today):
+        out["can_master"] = "still secure: an exam-style question (--exam) or a teach-back (--teach-back) makes it mastered"
     if capped:
-        out["exam_capped"] = f"review moved before the {course} exam ({exam.isoformat()})"
+        out["exam_capped"] = f"review moved before the {course} exam ({exam_day.isoformat()})"
     return out

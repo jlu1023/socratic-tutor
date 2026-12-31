@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Desk photo">
+<title>Desk photo</title>
+<link rel="icon" href="/icon.png"><link rel="apple-touch-icon" href="/icon.png">
+<style>
+:root { color-scheme: light dark; --bg: #f6f6f4; --text: #1b1a17; --muted: #66635c; --line: #dad6cc; --bad: #b3261e; }
+@media (prefers-color-scheme: dark) { :root { --bg: #1b1a18; --text: #ece9e2; --muted: #a39e93; --line: #3b3833; --bad: #f2a29b; } }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100dvh; display: flex; flex-direction: column; gap: 14px; padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom)); background: var(--bg); color: var(--text); font: 17px/1.4 system-ui, sans-serif; }
+label { display: grid; place-items: center; border-radius: 16px; cursor: pointer; font-weight: 600; }
+label:focus-within { outline: 3px solid var(--muted); outline-offset: 3px; }
+#shoot { flex: 1; min-height: 40dvh; font-size: 26px; background: var(--text); color: var(--bg); }
+#pick { min-height: 56px; border: 1px solid var(--line); }
+input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#sent { display: flex; flex-direction: column; gap: 8px; }
+.row { display: flex; align-items: center; gap: 12px; }
+.row img { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+.row span { flex: 1; } .row.bad span { color: var(--bad); }
+.row button { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line); background: none; color: inherit; font: inherit; }
+p { margin: 0; color: var(--muted); font-size: 15px; }
+</style>
+</head>
+<body>
+<label id="shoot">Take photo<input type="file" accept="image/*" capture="environment"></label>
+<label id="pick">Choose from photos<input type="file" accept="image/*" multiple></label>
+<div id="sent" aria-live="polite"></div>
+<p>Photos go into the message box of the chat open in Study Desk. Nothing is sent to the tutor until you press Enter there.</p>
+<script>
+const key = location.pathname.split('/').pop(), sent = document.getElementById('sent');
+// Redrawn as a JPEG: the right way up, small enough to send fast, any phone format, and without the photo's location.
+async function shrink(file) {
+  const img = new Image(); img.src = URL.createObjectURL(file);
+  try {
+    await img.decode();
+    const k = Math.min(1, 2400 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .88));
+    if (!blob) throw 0;
+    return blob;
+  } finally { URL.revokeObjectURL(img.src); }
+}
+async function put(row, blob) {
+  const say = (text, bad) => { row.className = 'row' + (bad ? ' bad' : ''); row.querySelector('span').textContent = text; row.querySelector('button')?.remove(); };
+  say('Sending…');
+  try {
+    const r = await fetch('/photo', { method: 'POST', headers: { 'X-Phone-Key': key, 'Content-Type': 'image/jpeg' }, body: blob, signal: AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Study Desk refused it.');
+    say('Sent');
+  } catch (e) {
+    say(/fetch|load|network|abort|timed/i.test(e.message + e.name) ? 'Cannot reach the computer. Check it is awake and on the same Wi-Fi. If it is, scan the code in Study Desk again.' : e.message, true);
+    const b = document.createElement('button'); b.textContent = 'Retry'; b.onclick = () => put(row, blob); row.append(b);
+  }
+}
+document.querySelectorAll('input').forEach(i => i.onchange = async () => {
+  const files = [...i.files]; i.value = '';
+  for (const f of files) {
+    const row = document.createElement('div'); row.className = 'row'; row.innerHTML = '<img alt=""><span>Preparing…</span>';
+    sent.prepend(row); while (sent.children.length > 6) sent.lastChild.remove();
+    let blob;
+    try { blob = await shrink(f); } catch { row.className = 'row bad'; row.querySelector('span').textContent = 'Could not read that photo.'; continue; }
+    row.querySelector('img').src = URL.createObjectURL(blob);
+    await put(row, blob);
+  }
+});
+</script>
+</body>
+</html>

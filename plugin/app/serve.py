@@ -11,8 +11,8 @@ If Study Desk is already running on the port, a second launch only opens the
 browser. Options: --port N (default 8030, or $STUDY_DESK_PORT), --permission-mode
 MODE (default auto, or $STUDY_DESK_PERMISSION_MODE), --model NAME, --data PATH
 (or $STUDY_DESK_DATA), --window browser|app|none. A `config.json` in the data
-folder may set "port", "permission_mode", "model", "morning", "voice_model" and
-"voice_language"; flags and environment variables win over it.
+folder may set "port", "permission_mode", "model", "general", "morning", "phone_port",
+"voice_model" and "voice_language"; flags and environment variables win over it.
 
 Standard library only: Python 3.10 or later, nothing to install (dictation is
 optional: pip install faster-whisper).
@@ -85,6 +85,14 @@ def resolve_options(args, env=None) -> dict:
         raise ValueError(f"the port must be a number, not '{port}'") from None
     if not 1 <= port <= 65535:
         raise ValueError(f"the port must be between 1 and 65535, not {port}")
+    phone_port = env.get("STUDY_DESK_PHONE_PORT") or cfg.get("phone_port")
+    if phone_port is not None:
+        try:
+            phone_port = int(phone_port)
+        except (TypeError, ValueError):
+            raise ValueError(f"the phone port must be a number, not '{phone_port}'") from None
+        if not 1 <= phone_port <= 65535 or phone_port == port:
+            raise ValueError(f"the phone port must be between 1 and 65535 and not {port}, not {phone_port}")
     mode = args.permission_mode or env.get("STUDY_DESK_PERMISSION_MODE") or cfg.get("permission_mode") \
         or DEFAULT_PERMISSION_MODE
     if mode not in PERMISSION_MODES:
@@ -94,7 +102,7 @@ def resolve_options(args, env=None) -> dict:
             "model": str(args.model or cfg.get("model") or ""),
             "voice_model": str(cfg.get("voice_model") or "small"),
             "voice_language": str(cfg.get("voice_language") or "en"),
-            "morning": cfg.get("morning"),
+            "morning": cfg.get("morning"), "general": cfg.get("general"), "phone_port": phone_port,
             "explicit_folder": bool(args.folder or env.get("STUDY_DESK_FOLDER"))}
 
 
@@ -228,12 +236,13 @@ def main(argv=None) -> int:
     try:
         desk = Desk(opts["folder"], opts["data"], port, opts["permission_mode"], opts["model"],
                     voice_model=opts["voice_model"], voice_language=opts["voice_language"],
-                    morning=opts["morning"])
+                    morning=opts["morning"], general=opts["general"], phone_port=opts["phone_port"])
         server = DeskServer(desk)
     except (OSError, ValueError) as e:
         return fail(f"Study Desk could not start on port {port}: {e}", args.dialog)
     print(f"Study Desk at {url} for {desk.folder} (permission mode: {desk.permission_mode}). "
           "Press Ctrl+C to stop.", flush=True)
+    desk.start_phone()      # only if a phone was paired before
     desk.overview.get()     # start reading the folder straight away
     if args.window != "none":
         threading.Timer(0.3, open_window, (url, args.window, opts["data"])).start()

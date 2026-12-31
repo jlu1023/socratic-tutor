@@ -154,10 +154,10 @@ def test_a_slip_and_its_check_are_logged_apart_and_left_out_of_the_rates(vault, 
     assert [(r["result"], r["source"]) for r in read_log(Vault(vault))] == [("pass", "cli"), ("slip", "cli"), ("pass", "piece")]
 
 
-@pytest.mark.parametrize("argv", [("fail", "--piece"), ("pass", "--repeat"), ("slip", "--teach-back")])
+@pytest.mark.parametrize("argv", [("fail", "--piece"), ("pass", "--repeat"), ("slip", "--teach-back"), ("pass", "--piece", "--exam")])
 def test_slip_flags_that_do_not_go_together_are_refused(vault, capsys, argv):
     rc, out = _run(vault, "record", "Alpha", "--result", *argv, capsys=capsys)
-    assert rc == 2 and argv[1] in out["error"]
+    assert rc == 2 and argv[-1] in out["error"]
 
 
 # ---------- late passes ----------

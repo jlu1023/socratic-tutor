@@ -87,6 +87,26 @@ def easy(rows: list[dict], course: str, note: str) -> bool:
                                   and r.get("source") != "piece" for r in last)
 
 
+def weak(rows: list[dict]) -> dict[str, str]:
+    """Note name -> the newest shaky result in its last two logged attempts: `fail`, `slip`, or
+    `unsure` (a pass at confidence 1 or 2: a `?`, a hint, a thin reason). Two clean attempts in a
+    row clear it; the one-piece check after a slip counts as an attempt but does not show the
+    whole node is held, so the slip still shows next to it."""
+    last: dict[str, list[dict]] = {}
+    for r in rows:
+        if r.get("kind") == "node":
+            last[r["note"]] = (last.get(r["note"], []) + [r])[-2:]
+    out = {}
+    for note, two in last.items():
+        for r in reversed(two):
+            kind = r["result"] if r["result"] in ("fail", "slip") else \
+                "unsure" if r.get("confidence") in ("1", "2") else None
+            if kind:
+                out[note] = kind
+                break
+    return out
+
+
 def _rate(rows: list[dict]) -> dict:
     """Pass rate over passes and fails; slips are counted apart and left out of it."""
     slips = sum(r["result"] == "slip" for r in rows)

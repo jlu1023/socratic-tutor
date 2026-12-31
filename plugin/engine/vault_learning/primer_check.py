@@ -13,6 +13,11 @@ NAME_RE = re.compile(r"^(?P<code>\S+) (?P<label>Lecture|Week|Module|Chapter) (?P
 MERMAID_RE = re.compile(r"```mermaid\n(.*?)```", re.S)
 WIKILINK_RE = re.compile(r"!?\[\[([^\]]+)\]\]")
 INLINE_MATH_RE = re.compile(r"\$[^$\n]+\$")
+WORDS = "## Every idea in words"
+WORDS_FROM = "2026-12-27"  # the fast pass teaches from the overview, so it must hold every topic
+MIN_MEANING = 8            # words of meaning per topic, maths not counted: a formula alone is no definition
+MARKERS = ("focus", "know it", "not examined", "probably not examined")
+ENTRY_RE = re.compile(r"^- \*\*(?P<lead>.+?)\*\* \((?P<mark>[^)]*)\):(?P<text>.*)$", re.M)
 REQUIRED = ["**The question:**", "## Where it sits", "## Key ideas", "## Why it matters",
             "## Before you start"]
 FORBIDDEN_SOURCE_RE = re.compile(r"\b(exam|sample paper|solutions?)\b", re.I)
@@ -40,6 +45,30 @@ def prose_words(body: str) -> int:
     t = INLINE_MATH_RE.sub(" M ", t)
     t = re.sub(r"[*_>`|]", " ", t)
     return len([w for w in t.split() if re.search(r"\w", w)])
+
+
+def check_words(section: str, nodes: list[str]) -> list[str]:
+    """Every topic of the unit has an entry '- **[[Topic]]** (marker): meaning ...'."""
+    probs, covered = [], set()
+    for line in re.findall(r"^- .*$", section, re.M):
+        m = ENTRY_RE.match(line)
+        if not m:
+            probs.append(f"entry is not '- **[[Topic]]** (marker): meaning': {line[:60]}")
+            continue
+        found = [link_target(f"[[{x}]]") for x in WIKILINK_RE.findall(m["lead"])]
+        found += [link_target(x.group(0)) for x in MDLINK_ANY_RE.finditer(m["lead"])]
+        names = [x.rsplit("/", 1)[-1] for x in found]
+        lead = ", ".join(names) or m["lead"]
+        covered |= set(names)
+        if m["mark"] not in MARKERS:
+            probs.append(f"{lead}: marker '{m['mark']}' (want one of: {', '.join(MARKERS)})")
+        meaning = INLINE_MATH_RE.sub(" ", m["text"])
+        if prose_words(meaning) < MIN_MEANING:
+            probs.append(f"{lead}: no meaning in words, only a formula or a link")
+    missing = [n for n in nodes if n not in covered]
+    if missing:
+        probs.append("topics left out of 'Every idea in words': " + ", ".join(missing))
+    return probs
 
 
 def check_primer(v: Vault, rel: str, units: dict[str, CourseUnits]) -> list[str]:
@@ -74,7 +103,13 @@ def check_primer(v: Vault, rel: str, units: dict[str, CourseUnits]) -> list[str]
     diagrams = MERMAID_RE.findall(body)
     if len(diagrams) != 1:
         probs.append(f"{len(diagrams)} Mermaid diagrams (want 1)")
-    words = prose_words(body)
+    section = _section(body, WORDS)
+    if section:
+        nodes = cu.units[fm["unit"]].nodes if cu and fm.get("unit") in cu.units else []
+        probs += check_words(section, [n.rsplit("/", 1)[-1].removesuffix(".md") for n in nodes])
+    elif str(fm.get("updated", "")) >= WORDS_FROM:
+        probs.append(f"missing '{WORDS}'")
+    words = prose_words(body.replace(section, " ") if section else body)
     if words > MAX_WORDS:
         probs.append(f"{words} words (limit {MAX_WORDS})")
     if "—" in v.read_text(rel):
@@ -118,6 +153,9 @@ def check_all(v: Vault, course: str | None = None, validate_diagrams: bool = Tru
         for r in results:
             if r["primer"] in bad:
                 r["problems"].append(f"Mermaid does not render: {bad[r['primer']]}")
+    no_words = [r["primer"].rsplit("/", 1)[-1] for r in results
+                if WORDS not in v.read_text(r["primer"] + ".md")]
     missing = {c: [u.name for k, u in cu.units.items() if k not in cu.primers()] for c, cu in units.items()}
     return {"checked": len(results), "failing": sum(1 for r in results if r["problems"]),
-            "results": results, "units_without_primer": missing}
+            "results": results, "units_without_primer": missing,
+            "without_every_idea_in_words": no_words}

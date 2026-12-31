@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import posixpath
 import re
+import time
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -245,10 +246,18 @@ class Vault:
             # the guard that keeps a connected library read-only
             raise PermissionError(f"refusing to write outside {self.root}: {rel}")
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(path.suffix + ".tmp")
+        tmp = path.with_suffix(f"{path.suffix}.{os.getpid()}.tmp")
         with open(tmp, "w", encoding="utf-8", newline="") as f:
             f.write(text)
-        os.replace(tmp, path)
+        for left in range(40, -1, -1):      # Windows refuses while another program has the file open
+            try:
+                os.replace(tmp, path)
+                return
+            except PermissionError:
+                if not left:
+                    tmp.unlink(missing_ok=True)
+                    raise
+                time.sleep(0.05)
 
 
 def owner_label(rel: str) -> str:

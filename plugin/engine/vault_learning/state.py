@@ -84,8 +84,9 @@ class State:
         return {k: (v.isoformat() if isinstance(v, dt.date) else v) for k, v in d.items()}
 
 
-def teach_back_due(s: State, today: dt.date) -> bool:
-    """True when only a teach-back can move this node on: secure for 21 days or more."""
+def can_master(s: State, today: dt.date) -> bool:
+    """True when an exam-style question or a teach-back would make this node mastered: secure
+    for 21 days or more. An ordinary question never does."""
     return (s.mastery == "secure" and s.mastery_since is not None
             and (today - s.mastery_since).days >= MASTERED_AFTER_DAYS)
 
@@ -115,7 +116,8 @@ def apply_slip(s: State, today: dt.date, repeat: bool = False) -> State:
 
 
 def apply_result(s: State, passed: bool, today: dt.date, confidence: int | None = None,
-                 piece: bool = False, teach_back: bool = False, waited: int = 0) -> State:
+                 piece: bool = False, teach_back: bool = False, waited: int = 0,
+                 exam: bool = False) -> State:
     """Pure transition function; the method skill, 'Spacing and interleaving'.
 
     `confidence` (1 to 5, optional; the skills pass 2 for an answer the learner
@@ -124,12 +126,19 @@ def apply_result(s: State, passed: bool, today: dt.date, confidence: int | None 
     on an unseen node always makes it learning. A slip is `apply_slip`.
 
     `piece`: a pass on the one-piece check after a slip, worth one rung at most and
-    never a new level. `teach_back`: the only pass that turns secure into mastered.
+    never a new level. Only an `exam` pass (the node's own part of an exam-style question,
+    right without help) or a `teach_back` pass turns secure into mastered.
+
+    A pass before the review date is extra practice: the rung stays and the next review is
+    that many days from today, since the full gap was not tested. The level can still move,
+    as it has its own waits.
+
     `waited`: days since the last attempt, given only for an easy node
     (`history.easy`): the pass earns the longest rung already survived when that
     beats the next one, never longer than the wait itself.
     """
     low = passed and confidence is not None and confidence <= LOW_CONFIDENCE
+    early = s.review is not None and today < s.review
     lvl = LEVELS.index(s.mastery)
     n = State(**asdict(s))
     n.last_quizzed = today
@@ -143,11 +152,11 @@ def apply_result(s: State, passed: bool, today: dt.date, confidence: int | None 
                 pass
             elif s.mastery == "learning" and (today - since).days >= SECURE_AFTER_DAYS:
                 n.mastery, n.mastery_since = "secure", today
-            elif teach_back and teach_back_due(s, today):
+            elif (exam or teach_back) and can_master(s, today):
                 n.mastery, n.mastery_since = "mastered", today
             cur = s.review_interval or LADDER[0]
             higher = [x for x in LADDER if x > cur]
-            if low:
+            if low or early:
                 n.review_interval = cur
             else:
                 n.review_interval = higher[0] if higher else LADDER[-1]

@@ -87,5 +87,14 @@ def test_repeated_slips_count_as_one_fail_and_never_drop_a_level():
     assert apply_result(s, False, day(6)).mastery == "learning"      # with one real fail on top
 
 
-def test_teach_back_before_21_days_does_not_master():
-    assert apply_result(State("secure", D, D, D, 7), True, day(10), teach_back=True).mastery == "secure"
+def test_nothing_masters_before_21_days():
+    for how in ("teach_back", "exam"):
+        assert apply_result(State("secure", D, D, D, 7), True, day(10), **{how: True}).mastery == "secure"
+
+
+def test_an_exam_question_masters_only_on_a_sure_pass():
+    s = State("secure", D, D, D, 21)
+    assert apply_result(s, True, day(21), exam=True).mastery == "mastered"
+    assert apply_result(s, True, day(21), confidence=2, exam=True).mastery == "secure"     # marked ?
+    assert apply_result(s, False, day(21), exam=True).mastery == "secure"
+    assert apply_result(State("learning", D, D, D, 3), True, day(21), exam=True).mastery == "secure"   # one level at a time

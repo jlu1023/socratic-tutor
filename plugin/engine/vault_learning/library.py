@@ -216,6 +216,19 @@ How the learner holds each card, in their own words, appended by `/learn:teach` 
 
 ## Entries
 """,
+    "Courses/_learning/Questions Asked.md": """---
+title: "Questions Asked"
+type: reference
+---
+
+# Questions Asked
+
+Course questions asked in Study Desk's General tab, one line per topic. That course's next `/learn:teach` or `/learn:quiz` comes back to the unclear point, then marks the line `[used:: YYYY-MM-DD]`. Asking never counts as a mistake.
+
+`- [date:: YYYY-MM-DD] [course:: CODE] [node:: Note Name] Asked: ... Unclear: ...`
+
+## Entries
+""",
     "Courses/_learning/Timetable.md": """---
 title: "Timetable"
 type: reference

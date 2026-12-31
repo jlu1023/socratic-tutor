@@ -22,7 +22,7 @@ This vault holds course notes in small linked pieces, plus the learner's progres
 | Unit primer | `Courses/<CODE>/<N> <Module>/<CODE> <Unit> <N> Overview - <Title>.md` |
 | Exam Profile | `Courses/<CODE>/<CODE> Exam Profile.md` |
 | Mock exam bank | `Courses/<CODE>/<CODE> Mock Questions.md` (written only by `/learn:quiz <CODE> mock build`) |
-| Learning files | `Courses/_learning/` (Learner Profile, Teaching Style, Error Log, Proof Log, Learner Model, Review Queue, Timetable, Week Ahead, progress, sessions/; `record-log.csv` and `relearn.csv`, written only by the engine) |
+| Learning files | `Courses/_learning/` (Learner Profile, Teaching Style, Error Log, Proof Log, Learner Model, Questions Asked, Review Queue, Timetable, Week Ahead, progress, sessions/; `record-log.csv` and `relearn.csv`, written only by the engine) |
 | Raw material | `Sources/courses/<CODE>/` (slides, notes, PDFs), `Sources/transcripts/` (lecture transcripts): both excluded from git |
 | Unsorted capture | `Inbox/` |
 | Operation log, index | `_meta/log.md` (appended), `_meta/Vault Index.md` (generated) |

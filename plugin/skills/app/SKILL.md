@@ -18,7 +18,7 @@ On Windows use `py -3`; if a form fails, try `python3`, `python`, `py -3` and ke
 1. **Check the folder.** Run the engine's `where` (the `method` skill's `VL where`). If `courses` is empty, say that the app will open with only a General tab until `/learn:setup` (or `/learn:ingest`) has made a course here, and ask whether to carry on.
 
 2. **Say what will happen, once, before the first start:**
-   - It opens a page at `http://127.0.0.1:8030` that only this computer can reach.
+   - It opens a page at `http://127.0.0.1:8030` that only this computer can reach. (Its phone button, if they use it, opens a second, photo-only port to their network.)
    - **The tutor in the app runs Claude Code in this folder in permission mode `auto`: it reads and edits files and runs commands here without stopping to ask**, because the page cannot show permission prompts. To use a stricter mode, start it with `--permission-mode acceptEdits` (or `manual`, `dontAsk`, `plan`); then anything Claude Code would ask about is refused, so the engine command must be allowed first (SETUP.md, Permission prompts).
    - Style settings, photos of working and a log are kept in the per-user data folder, never in the notes.
 

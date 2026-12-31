@@ -45,6 +45,7 @@ The optional app in `plugin/app/` ships these unmodified files in `plugin/app/st
 | [marked](https://github.com/markedjs/marked) | 18.2.1 | `marked.umd.js` | MIT | Copyright (c) 2018+, MarkedJS; Copyright (c) 2011-2018, Christopher Jeffrey. Its licence file also carries John Gruber's Markdown licence (BSD-style), reproduced with it |
 | [DOMPurify](https://github.com/cure53/DOMPurify) | 3.4.18 | `purify.min.js` | Apache-2.0 or MPL-2.0, at the user's choice; used here under Apache-2.0 | (c) Cure53 and other contributors |
 | [Mermaid](https://github.com/mermaid-js/mermaid) | 12.3.0 | `mermaid.min.js` | MIT | Copyright (c) 2014 - 2022 Knut Sveidqvist |
+| [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) | 2.0.4 | `qrcode.js` | MIT | Copyright (c) 2009 Kazuhiko Arase |
 
 `mermaid.min.js` is Mermaid's published bundle, so it also contains Mermaid's own dependencies (D3, Cytoscape.js, dagre, lodash, Chevrotain, DOMPurify and others), each under its own licence as listed in the mermaid package.
 

@@ -12,7 +12,7 @@ python3 <plugin>/app/serve.py            (Windows: py -3 <plugin>\app\serve.py)
 - The server never writes into your notes. Learner state changes only when the tutor runs the engine's `record`, exactly as in the terminal.
 - Conversations live in memory only. Each tab keeps its own Claude Code session while the server runs; `/clear` or a server restart starts clean.
 - Standard library only (Python 3.10 or later). The page's libraries are in `static/vendor`, so nothing is fetched from the network. Two extras are optional and never needed to run it: dictation (`pip install faster-whisper`) and the diagram cutter in `tools/diagrams` (`pip install pypdfium2 pillow`).
-- It uses Claude Code as you have it installed and signed in (`claude -p`); the app holds no key and makes no network connections of its own.
+- It uses Claude Code as you have it installed and signed in (`claude -p`); the app holds no Claude key and makes no network connections of its own.
 
 ## Working in it
 
@@ -25,8 +25,21 @@ python3 <plugin>/app/serve.py            (Windows: py -3 <plugin>\app\serve.py)
 - **See what it is doing.** A status line shows thinking time and thinking tokens while it works, the engine commands and tools it runs, then the total time, reply tokens and context size. (Claude Code does not stream the thinking text itself when run headless, so only its length and duration are shown.)
 - **Notes open as tabs.** A linked note opens as a tab next to the tutor, grouped under its course like browser tab groups; Shift+click opens it in the side panel instead.
 - **Sparse emphasis.** The tutor is told to bold only the term being defined and a theorem's hypotheses, with no colour or highlighting, and no emphasis inside a question, where it would give the answer away.
-- **Progress at a glance.** The home table and the side panel's Units view colour mastery as a traffic light: learning red, secure amber, mastered green, not yet seen grey. Reviews due are listed most recent first; long-overdue ones are counted apart (the Overdue column), since a quiz keeps about one question in four for them. Modules marked on request in the notes are left off Home and Units until you ask for them; the tutor still reaches them. An older engine without these marks shows reviews most overdue first, with no Overdue column.
+- **Progress at a glance.** The home table and the side panel's Units view colour mastery as a traffic light: learning red, secure amber, mastered green, not yet seen grey. Reviews due are listed most recent first; long-overdue ones are counted apart (the Overdue column), since a few of them go into every review. Modules marked on request in the notes are left off Home and Units until you ask for them; the tutor still reaches them. An older engine without these marks shows reviews most overdue first, with no Overdue column.
 - **Mock exams, the grill and relearning.** `/learn:quiz COURSE mock` sets a long exam-style question (`mock paper` a full paper, `mock build` writes questions for the bank), `/learn:quiz COURSE grill` runs the concept grill, and `/learn:teach COURSE relearn` goes back over what you missed or asked to relearn. The hint line under the prompt shows the short form.
+
+## Photos from your phone
+
+Write your maths on paper and photograph it. The phone button beside the paperclip shows a code: scan it once, open the page, and add it to your home screen. Each photo you take there (or choose from your gallery) lands in the message box of the chat open on the computer; nothing goes to the tutor until you press Enter. The phone turns each photo the right way up, shrinks it, and drops its location data before sending. Up to 30 wait if no chat is open.
+
+- **What it opens:** a second small listener, on every network interface, at the port after Study Desk's own (8031; `"phone_port"` or `STUDY_DESK_PHONE_PORT` changes it). It exists only while a phone is paired, and starts again with the app until you unpair. It serves one page and takes one thing, a JPEG with your private key (20 MB at most). It cannot reach the tutor, your notes or the settings. Study Desk itself stays on 127.0.0.1.
+- **The code is a key:** anyone who has it can send you photos, so do not share it. **Unpair phone** cancels it.
+- **It is plain HTTP:** on a network you do not trust, someone could read the photos or the key in transit. Use it at home, or over [Tailscale](https://tailscale.com), which encrypts it and works from anywhere; its address is shown first when it is connected.
+- **If the phone cannot reach it:** both must be on the same network, the computer awake, and its firewall must allow Python to accept connections. Some campus and guest networks keep devices apart.
+
+## The General tab
+
+For quick questions: it answers first, without a lesson. A question on one of your courses is also noted in `Courses/_learning/Questions Asked.md`, so that course's next lesson or review comes back to the point you were unsure of. Give it its own model with `"general": {"model": "sonnet", "effort": "medium"}` in `config.json`; without that it shares the other tabs' choice.
 
 ## Morning review
 
@@ -91,10 +104,11 @@ In the stricter modes anything Claude Code would normally ask about is refused, 
 ```
 serve.py                 the launcher: start, find a running server, open the browser, --stop
 studydesk/server.py      the server: overview (engine JSON, cached), notes, chat stream, settings, uploads
+studydesk/phone.py       phone photos: the separate, photo-only listener, on only while a phone is paired
 studydesk/voice.py       optional dictation: local Whisper (faster-whisper), in memory only
 studydesk/winicon.py     Windows only: a sharp taskbar icon for the app window, and bringing it forward
 static/                  index.html, app.js, md.js (Markdown, KaTeX, wikilinks, callouts), app.css, icons
-static/vendor/           KaTeX with its fonts, marked, DOMPurify, Mermaid, and their licences
+static/vendor/           KaTeX with its fonts, marked, DOMPurify, Mermaid, qrcode-generator, and their licences
 windows/                 launch.vbs (no console window), make_shortcut.ps1, stop.ps1, register_morning.ps1
 tools/diagrams/          diagrams.py: cuts lecture diagrams out of PDFs into the notes (optional libraries)
 tests/                   run with the engine's tests (from engine/: python -m pytest)
@@ -108,6 +122,8 @@ tests/                   run with the engine's tests (from engine/: python -m py
 | `--port N` | `STUDY_DESK_PORT` | `"port"` | 8030 |
 | `--permission-mode MODE` | `STUDY_DESK_PERMISSION_MODE` | `"permission_mode"` | `auto` |
 | `--model NAME` | | `"model"` | Claude Code's own default |
+| | `STUDY_DESK_PHONE_PORT` | `"phone_port"` | the port after `--port` (used only while a phone is paired) |
+| | | `"general"` | none; `{"model": "sonnet", "effort": "medium"}` gives the General tab its own |
 | | | `"morning"` | `{"command": "/learn:quiz mixed 20", "from": "05:00"}`; `false` turns it off |
 | | | `"voice_model"`, `"voice_language"` | `small`, `en` (dictation only) |
 | `--data PATH` | `STUDY_DESK_DATA` | | the per-user data folder |
@@ -119,7 +135,7 @@ The folder is found exactly as the skills find it: the engine runs from it, so a
 
 ## Your data
 
-Style settings (`settings.json`), attachments (`uploads/`, kept a week), the last known usage limits (`usage.json`), the optional `config.json` and dictation word lists (`vocab.json`), and the server log are kept in:
+Style settings (`settings.json`), attachments (`uploads/`, kept a week), the last known usage limits (`usage.json`), the phone's pairing key (`phone.json`, only while paired), the optional `config.json` and dictation word lists (`vocab.json`), and the server log are kept in:
 
 - Windows: `%LOCALAPPDATA%\StudyDesk`
 - macOS: `~/Library/Application Support/StudyDesk`
@@ -129,7 +145,7 @@ Nothing is written into the plugin or the notes folder.
 
 ## Only this computer
 
-The server listens on 127.0.0.1 only. Every request must name it as the Host (which blocks DNS rebinding), a present Origin must be its own, and every write needs the `X-Study-Desk` header, so no other web page can drive the tutor. Static files are served only from `static/`.
+The server listens on 127.0.0.1 only (the photo-only phone listener is separate: see Photos from your phone). Every request must name it as the Host (which blocks DNS rebinding), a present Origin must be its own, and every write needs the `X-Study-Desk` header, so no other web page can drive the tutor. Static files are served only from `static/`.
 
 ## Windows extras
 

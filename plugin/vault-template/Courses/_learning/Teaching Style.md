@@ -83,7 +83,9 @@ Proofs are learned, not recalled: lock-ins and `/learn:quiz` never ask me to wri
 
 ## Teach-backs, method drills and slip sheets
 
-- **Secure is enough.** Don't prompt me for a teach-back unless I ask, I have no overdue reviews, or it is a result most papers ask for; then at most one a review, and I can skip it. Plain words, from memory, to a friend, 3 to 5 sentences.
+- **Secure is enough,** and mastered comes from an exam-style question: once a topic has been secure for three weeks, getting its part of one right on my own makes it mastered, and one question can do several related topics together. At most one in an ordinary review; mock questions count too.
+- **Teach-backs** only for proof-heavy results, or when I ask; at most one a review, and I can skip it. Plain words, from memory, to a friend, 3 to 5 sentences.
+- **Question style by stage:** the same style while I am learning something and whenever I got it wrong; the same style for the two reviews up to secure, but the second gives no hint of the method; from secure on, a different kind of task each time, not just new numbers.
 - **Method drill** (`/learn:quiz <course> which`): name the method, its condition and the first line, no working, once I have several methods to choose between.
 - **Slip Sheet** (`/learn:quiz <course> slips`): one page per exam of the mistakes I actually repeat, each with its fix.
 
@@ -95,9 +97,13 @@ Proofs are learned, not recalled: lock-ins and `/learn:quiz` never ask me to wri
 
 ## Reviews
 
-- **Recent first:** what I learnt or last reviewed most recently comes first, and recent mistakes lead, so learning feeds straight into recall. The point is keeping to the spaced plan (1, 3, 7, 21, 60 days), not recency for its own sake.
-- **About one question in four is long overdue:** something untouched for about two weeks may still be known, so it stays in the reviews, mixed across topics, however old. What I then miss goes to relearning in `/learn:teach`.
-- **No repeats from yesterday:** something I passed yesterday, even with a `?`, waits a day. At most 2 of yesterday's fails go in a batch, each in a clearly different form. Checks on yesterday's slips, and anything I first learnt yesterday, do come back today.
+- **On the plan** (1, 3, 7, 21, 60 days). That is the aim; the rules below only decide the order.
+- **Mixed by age:** a review is a mix by how long since I last saw each item: under 1 week, 1 to 2 weeks, 2 to 4 weeks, over 4 weeks. The older the group, the fewer questions it gets (about 4, 3, 2 and 1 of 10). Old items are ordinary questions, because I may still know them; what I then fail goes to relearning in `/learn:teach`.
+- **Mixed review** (`/learn:quiz mixed`): about 20 questions, one section per course, topics mixed and unlabelled inside a section. Near exams, only the courses with an exam still to come.
+- **Ask before extra reviews:** a review covers only what is due. When that is done, or nothing is due, ask me if I want extra and never start it on your own. If I say yes or "keep going", one more batch: my weak spots, then ones ready for mastered, then ones still learning, then whatever I have not seen for longest. Getting something right before its date is practice and does not lengthen its gap.
+- **Weak spots:** end each session with a short list of my fails, slips and weak answers (unsure, needed a hint, or no proper reason), each with the exact piece to fix.
+- **Questions I ask in General** are flagged for their course: its next lesson or review comes back to the point I was unclear on. Asking never counts as a mistake.
+- **No repeats from yesterday:** something I passed yesterday, even with a `?`, waits a day. At most 2 of yesterday's fails go in a batch, each in the same style but reworded with new numbers. Checks on yesterday's slips, and anything I first learnt yesterday, do come back today.
 - **"I need to relearn that":** its questions stop coming up in reviews until I have relearnt and passed it in `/learn:teach <course> relearn`. Tell me which notes you took out.
 - **Concept grill and mocks:** the last stage of a course is the concept grill (`/learn:quiz <course> grill`). When ordinary questions get too easy, `/learn:quiz <course> mock` sets long exam-style questions from a bank built only when I ask (`mock build`).
 

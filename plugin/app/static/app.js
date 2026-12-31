@@ -170,7 +170,7 @@ function renderHome() {
     const hasDue = o.due_total != null || !o.built, hasStale = o.stale_total != null;
     const cols = 5 + (hasDue ? 2 : 0) + (hasStale ? 1 : 0);
     const table = el('table', 'modules');
-    table.innerHTML = `<thead><tr><th>Course</th><th class="wide">Progress</th><th class="num">Started</th>${hasDue ? '<th class="num">Due</th>' : ''}${hasStale ? '<th class="num" title="Long overdue: about one question in four comes from these">Overdue</th>' : ''}${hasDue ? '<th class="num">Redos</th>' : ''}<th class="num">Secure</th><th class="num">Mastered</th></tr></thead>`;
+    table.innerHTML = `<thead><tr><th>Course</th><th class="wide">Progress</th><th class="num">Started</th>${hasDue ? '<th class="num">Due</th>' : ''}${hasStale ? '<th class="num" title="Long overdue: a few of these go into every review">Overdue</th>' : ''}${hasDue ? '<th class="num">Redos</th>' : ''}<th class="num">Secure</th><th class="num">Mastered</th></tr></thead>`;
     const body = el('tbody');
     const num = v => v == null ? '' : v;
     for (const t of courseTabs) {
@@ -251,7 +251,7 @@ function morningBrief() {
   const lines = [o.due_total
     ? `Morning review: ${o.due_total} due${per.length ? ` (${per.join(', ')})` : ''}${o.stale_total != null ? ', most recent first' : ''}.`
     : `Morning review: nothing ${o.stale_total ? 'fresh ' : ''}is due today.`];
-  if (o.stale_total) lines.push(`${o.stale_total} long overdue, after those: about one question in four comes from these.`);
+  if (o.stale_total) lines.push(`${o.stale_total} more are long overdue: a few of these come up in each section.`);
   if (o.exams?.length) lines.push(examsText(o.exams));
   if (o.due_total || o.stale_total) lines.push('Press Enter to start.');
   return lines.join('\n');
@@ -295,7 +295,7 @@ function show(id) {
     $('#chat-inner').replaceChildren(c.log);
     if (!c.log.children.length) c.log.append(emptyState(tabOf(id)));
     $('#input').value = c.draft; autosize();
-    renderHead(); renderAttachments(); renderBusy(); renderSidePanes();
+    renderHead(); buildStatus(); renderAttachments(); renderBusy(); renderSidePanes();
     activate(c.active != null && c.notes[c.active] ? c.active : null, false);
   }
   renderRail();
@@ -347,6 +347,28 @@ async function attach(files) {
     c.attachments.push({ path: (await res.json()).path, name: file.name || 'pasted image', url: image ? URL.createObjectURL(file) : null });
   }
   if (state.current === id) { renderAttachments(); $('#input').focus(); }
+}
+const qrSvg = url => { const q = qrcode(0, 'M'); q.addData(url); q.make(); return q.createSvgTag({ cellSize: 6, margin: 18, scalable: true }); };
+// Photos from the paired phone wait on the server until a chat is open here and the window is showing.
+const phone = { paired: false, busy: false };
+async function phonePhotos() {
+  if (!phone.paired || phone.busy || document.hidden || state.current === 'home') return;
+  phone.busy = true;
+  try {
+    const { photos } = await (await api('/api/phone/take', { method: 'POST' })).json();
+    if (photos.length) {
+      chat(state.current).attachments.push(...photos.map(p => ({ ...p, url: '/api/phone/photo/' + p.name })));
+      renderAttachments(); $('#phone-card').hidden = true; $('#input').focus();
+    }
+  } catch { /* the server is restarting: try again next time */ } finally { phone.busy = false; }
+}
+async function phoneCard() {
+  $('#phone-card').hidden = false; $('#phone-links').innerHTML = ''; $('#phone-msg').textContent = 'Getting the code…';
+  const res = await api('/api/phone/pair', { method: 'POST' }).catch(() => null), d = await res?.json().catch(() => null);
+  if (!res?.ok) { $('#phone-msg').textContent = `Could not start: ${d?.detail || 'Study Desk is not answering'}.`; return; }
+  phone.paired = true;
+  $('#phone-msg').textContent = d.links.length ? '' : 'This computer is not on a network. Connect to Wi-Fi and open this again.';
+  for (const l of d.links) $('#phone-links').append(el('div', '', `<h4>${esc(l.label)}</h4>${qrSvg(l.url)}<p><code>${esc(l.url)}</code></p>`));
 }
 // A photo shows as itself, any other file as its name.
 function attachmentEl(a) {
@@ -506,7 +528,7 @@ async function send(text, queued) {
   const fail = text => { msg.classList.add('error'); buffer += (buffer ? '\n\n' : '') + text; c.meta = ''; };
 
   try {
-    const res = await api(tabUrl(id), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, images: images.map(a => a.path), model: settings.model || '', effort: settings.effort || '' }), signal: c.abort.signal });
+    const res = await api(tabUrl(id), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, images: images.map(a => a.path), model: picked('model', id), effort: picked('effort', id) }), signal: c.abort.signal });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || res.statusText);
     const reader = res.body.getReader(), dec = new TextDecoder();
     let carry = '';
@@ -643,8 +665,8 @@ function renderSidePanes() {
   if (c.due == null) { due.innerHTML = '<p class="muted">The engine did not report what is due.</p>'; return; }
   if (!c.due_items.length) { due.innerHTML = '<p class="muted">Nothing due in this course.</p>'; return; }
   due.append(el('div', 'warn', (c.stale == null ? `${c.due} due, most overdue first.`
-    : c.due ? `${c.due} due, most recent first${c.stale ? `, then ${c.stale} long overdue (about one question in four comes from these)` : ''}.`
-    : `Nothing fresh is due; ${c.stale} long overdue (about one question in four comes from these).`) + ' Opening a note shows the answer: quiz first.'));
+    : c.due ? `${c.due} due, most recent first${c.stale ? `, then ${c.stale} long overdue (a few go into every review)` : ''}.`
+    : `Nothing fresh is due; ${c.stale} long overdue (a few go into every review).`) + ' Opening a note shows the answer: quiz first.'));
   for (const d of c.due_items) {
     const row = el('div', 'due-item' + (d.stale ? ' stale' : ''), `${esc(d.name)}<span>${d.stale ? 'long overdue' : d.overdue_days ? d.overdue_days + 'd overdue' : 'today'}</span>`);
     row.onclick = () => openNote(d.name);
@@ -674,12 +696,20 @@ function renderUsage() {
 
 const MODELS = ['default', 'fable', 'opus', 'sonnet', 'haiku'];
 const EFFORTS = ['default', 'low', 'medium', 'high', 'xhigh', 'max'];
+// A tab with its own `model` (General, from config.json) keeps its own choice; every other tab shares one.
+const ownPick = id => !!tabOf(id)?.model;
+const picked = (key, id = state.current) => (ownPick(id) ? settings.tabPicks?.[id]?.[key] ?? tabOf(id)[key] : settings[key]) || '';
+function pick(key, value, id = state.current) {
+  if (ownPick(id)) ((settings.tabPicks ??= {})[id] ??= {})[key] = value;
+  else settings[key] = value;
+  saveSettings();
+}
 function buildStatus() {
   for (const [id, list, key] of [['#sel-model', MODELS, 'model'], ['#sel-effort', EFFORTS, 'effort']]) {
     const sel = $(id);
     sel.replaceChildren(...list.map(v => { const o = el('option', '', v); o.value = v === 'default' ? '' : v; return o; }));
-    sel.value = settings[key] || '';
-    sel.onchange = () => { settings[key] = sel.value; saveSettings(); $('#input').focus(); };
+    sel.value = picked(key);
+    sel.onchange = () => { pick(key, sel.value); $('#input').focus(); };
   }
 }
 function localNote(c, text) {
@@ -692,8 +722,8 @@ function localCommand(text, c) {
   const [cmd, arg = ''] = text.split(/\s+/);
   if (cmd === '/model' || cmd === '/effort') {
     const key = cmd.slice(1), list = key === 'model' ? MODELS : EFFORTS;
-    if (!list.includes(arg)) localNote(c, `${cmd}: choose one of ${list.join(', ')}. Now: ${settings[key] || 'default'}.`);
-    else { settings[key] = arg === 'default' ? '' : arg; saveSettings(); buildStatus(); localNote(c, `${key} set to ${arg} for the next message.`); }
+    if (!list.includes(arg)) localNote(c, `${cmd}: choose one of ${list.join(', ')}. Now: ${picked(key) || 'default'}.`);
+    else { pick(key, arg === 'default' ? '' : arg); buildStatus(); localNote(c, `${key} set to ${arg} for the next message.`); }
     return true;
   }
   if (cmd === '/usage') {
@@ -779,6 +809,12 @@ $('#input').addEventListener('keydown', e => {
 });
 $('#input').addEventListener('paste', e => { const f = [...e.clipboardData.files]; if (f.length) { e.preventDefault(); attach(f); } });
 $('#clip').onclick = () => $('#file').click();
+$('#phone').onclick = phoneCard;
+$('#phone-close').onclick = () => { $('#phone-card').hidden = true; };
+$('#phone-card').addEventListener('click', e => { if (e.target.id === 'phone-card') $('#phone-card').hidden = true; });
+$('#phone-unpair').onclick = async () => { const r = await api('/api/phone/unpair', { method: 'POST' }).catch(() => null); if (r?.ok) { phone.paired = false; $('#phone-links').innerHTML = ''; $('#phone-msg').textContent = 'Unpaired. The old link no longer works.'; } };
+setInterval(phonePhotos, 1500);
+api('/api/phone').then(r => r.json()).then(d => { phone.paired = d.paired; }).catch(() => {});
 $('#mic').onclick = () => dictate();
 $('#file').onchange = e => { attach([...e.target.files]); e.target.value = ''; };
 addEventListener('dragover', e => { if (state.current !== 'home') { e.preventDefault(); document.body.classList.add('dragging'); } });
@@ -812,6 +848,7 @@ addEventListener('keydown', e => {
   if (e.key === 'F11') { e.preventDefault(); $('#btn-full').click(); return; }  // page fullscreen, so Esc leaves it
   if (e.key === 'Escape') {
     if (!$('#zoom').hidden) $('#zoom').hidden = true;
+    else if (!$('#phone-card').hidden) $('#phone-card').hidden = true;
     else if (mic.rec) cancelDictation();
     else if (!$('#settings').hidden || !$('#about').hidden) { $('#settings').hidden = true; $('#about').hidden = true; }
     else if (state.current !== 'home' && chat(state.current).busy) stop();

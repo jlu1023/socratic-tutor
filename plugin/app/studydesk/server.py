@@ -28,6 +28,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import voice
+from .phone import Phone
 
 APP_DIR = Path(__file__).resolve().parent.parent
 STATIC = APP_DIR / "static"
@@ -103,7 +104,17 @@ def morning_options(value) -> dict | None:
     return out
 
 
-def build_tabs(courses) -> list[dict]:
+def general_options(value) -> dict:
+    """The General tab's own model and effort from `"general"` in config.json,
+    for quick questions; empty (it shares the other tabs' choice) unless a known
+    model is named."""
+    value = value if isinstance(value, dict) else {}
+    if value.get("model") not in MODELS:
+        return {}
+    return {"model": value["model"], "effort": value["effort"] if value.get("effort") in EFFORTS else ""}
+
+
+def build_tabs(courses, general_pick: dict | None = None) -> list[dict]:
     """One tab per course, in the engine's order, then a General tab."""
     tabs = []
     for i, code in enumerate(dict.fromkeys(str(c) for c in courses)):
@@ -111,7 +122,8 @@ def build_tabs(courses) -> list[dict]:
                      "accent": PALETTE[i % len(PALETTE)]})
     general = "General" if all(t["id"] != "General" for t in tabs) else "General tab"
     tabs.append({"id": general, "course": None, "label": "General",
-                 "title": "Mixed quiz, the week ahead, or anything else", "accent": GENERAL_ACCENT})
+                 "title": "Quick questions, mixed quiz, the week ahead, or anything else",
+                 "accent": GENERAL_ACCENT, **(general_pick or {})})
     return tabs
 
 
@@ -257,6 +269,28 @@ SYSTEM_NOTE = (
 )
 
 
+# The General tab: quick answers, and course questions flagged for the course's next session.
+# No double quotes, per cent signs or line breaks: it travels on a command line.
+GENERAL_NOTE = (
+    " This tab is General, mostly for quick questions. When the user just asks something, answer it: the answer "
+    "first, in plain words, a few lines, with the formula and one small number when they help. No Socratic "
+    "questions, no quiz at the end, no session file and no engine record. For a question on one of their courses, "
+    "find and read the note first, so the definition and notation are their course's, link it, and say so when the "
+    "notes do not cover it. When they type a skill such as /learn:teach or /learn:quiz, that skill's own rules apply "
+    "instead of this paragraph. "
+    "Flag course questions: for a question about a topic in one of their courses, read the note, add the flag, then "
+    "write the reply, which comes last and holds the full answer. To flag, add one line at the end of "
+    "Courses/_learning/Questions Asked.md (in the vault or the state folder; create it if missing, and never "
+    "rewrite what is there): "
+    "- [date:: YYYY-MM-DD] [course:: CODE] [node:: Exact Note Name] Asked: what they wanted to know. Unclear: the "
+    "exact point they were missing, or: just checking. "
+    "One line per topic, not per message; use [node:: none] with the topic in words when no note fits. End the reply "
+    "with one short line saying what was flagged. Do not flag questions about deadlines, the timetable, the app or "
+    "anything outside the courses, or when they say not to. Asking is not a mistake: never put it in the Error Log "
+    "or record it as a fail."
+)
+
+
 class Tutor:
     """One long-lived headless Claude Code process per tab."""
 
@@ -279,6 +313,8 @@ class Tutor:
         if course:
             course = re.sub(r'["%\r\n]', "", course)
             note += f" This tab is the {course} compartment: stay on {course} unless the user asks otherwise."
+        else:
+            note += GENERAL_NOTE
         note += self.desk.diagram_list(course)
         cmd = [*self.desk.claude_argv(), "-p", "--input-format", "stream-json", "--output-format", "stream-json",
                "--verbose", "--include-partial-messages",
@@ -644,7 +680,8 @@ class Desk:
 
     def __init__(self, folder, data, port: int = DEFAULT_PORT, permission_mode: str = DEFAULT_PERMISSION_MODE,
                  model: str = "", engine: Path = ENGINE, python: str | None = None,
-                 voice_model: str = "small", voice_language: str = "en", morning=None) -> None:
+                 voice_model: str = "small", voice_language: str = "en", morning=None,
+                 general=None, phone_port: int | None = None) -> None:
         self.folder = Path(folder).expanduser().resolve()
         if not self.folder.is_dir():
             raise ValueError(f"not a folder: {self.folder}")
@@ -660,13 +697,16 @@ class Desk:
         self.vocab_file = self.data / "vocab.json"      # dictation word lists, edited by hand
         self.voice = voice.Transcriber(voice_model or "small", voice_language)
         self.morning = morning_options(morning)
+        self.general = general_options(general)
+        self.phone = Phone(self.data, self.uploads, self.clear_uploads)
+        self.phone_port = phone_port        # default: the port after Study Desk's own
         self.port = port
         self.permission_mode = permission_mode
         self.model = model
         self.engine = Path(engine)
         self.python = python or sys.executable
         self._layout: dict = {"root": self.folder, "library": None, "frontend": None, "courses": [],
-                              "tabs": build_tabs([]), "error": None}
+                              "tabs": build_tabs([], self.general), "error": None}
         self.layout_ready = threading.Event()
         self.layout_lock = threading.Lock()
         self.overview = Overview(self)
@@ -715,7 +755,7 @@ class Desk:
                 layout["error"] = None
             except Exception as exc:
                 layout["error"] = str(exc)
-            layout["tabs"] = build_tabs(layout["courses"])
+            layout["tabs"] = build_tabs(layout["courses"], self.general)
             self._layout = layout
             self.layout_ready.set()
             return layout
@@ -852,13 +892,17 @@ class Desk:
         label = re.sub(r"[^\w.() -]+", "_", Path(name).stem)[:60].strip(" .") or "file"
         return ext, "-" + label
 
-    def save_upload(self, ext: str, body: bytes, label: str = "") -> Path:
-        for old in self.uploads.iterdir():  # attachments are throwaway: keep a week
+    def clear_uploads(self) -> None:
+        """Attachments are throwaway: keep a week."""
+        for old in self.uploads.iterdir():
             try:
                 if time.time() - old.stat().st_mtime > 7 * 86400:
                     old.unlink()
             except OSError:
                 pass
+
+    def save_upload(self, ext: str, body: bytes, label: str = "") -> Path:
+        self.clear_uploads()
         stamp = f"{time.strftime('%Y%m%d-%H%M%S')}-{time.time_ns() // 1000 % 1000000:06d}"
         path = self.uploads / f"{'file' if label else 'working'}-{stamp}{label}{ext}"
         path.write_bytes(body)
@@ -886,7 +930,24 @@ class Desk:
                      else f"\n\n[Photo of my working, read this image file: {p}]")
         return text
 
+    # ---- photos from a paired phone (phone.py)
+    def start_phone(self) -> None:
+        """At start-up: listen again if a phone was paired before. A taken port must
+        not stop Study Desk itself."""
+        self.clear_uploads()
+        try:
+            self.phone.start()
+        except OSError as e:
+            sys.stderr.write(f"phone photos are off: {e}\n")
+
+    def phone_photo(self, name: str) -> Path:
+        path = self.uploads / name
+        if not re.fullmatch(r"working-[0-9a-f-]+-phone\.jpg", name) or not path.is_file():
+            raise HttpError(404, "no such photo")
+        return path
+
     def close(self) -> None:
+        self.phone.stop()
         self.tutor.stop_all()
 
 
@@ -1066,6 +1127,12 @@ class Handler(BaseHTTPRequestHandler):
         elif route == ("POST", "upload") and len(parts) == 1:
             ext, label = desk.upload_kind(self.headers.get("Content-Type", ""), self.headers.get("X-Filename", ""))
             self.send_json({"path": str(desk.save_upload(ext, self.read_body(MAX_UPLOAD), label))})
+        elif route == ("GET", "phone") and len(parts) == 1:
+            self.send_json({"paired": bool(desk.phone.key), "on": desk.phone.on})
+        elif route == ("GET", "phone") and len(parts) == 3 and parts[1] == "photo":
+            self.send_file(desk.phone_photo(parts[2]), untrusted=True)
+        elif route == ("POST", "phone") and len(parts) == 2:
+            self.phone_action(parts[1])
         elif route == ("POST", "voice") and len(parts) == 2:
             self.dictation(parts[1])
         elif route == ("POST", "window-icon") and len(parts) == 1:
@@ -1091,6 +1158,22 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"ok": True})
             else:
                 raise HttpError(404, "not found")
+        else:
+            raise HttpError(404, "not found")
+
+    def phone_action(self, what: str) -> None:
+        phone = self.desk.phone
+        if what == "pair":
+            try:
+                phone.pair()
+            except OSError:
+                raise HttpError(503, f"port {phone.port} is in use by another program") from None
+            self.send_json({"links": phone.links()})
+        elif what == "unpair":
+            phone.unpair()
+            self.send_json({"ok": True})
+        elif what == "take":
+            self.send_json({"photos": phone.take()})
         else:
             raise HttpError(404, "not found")
 
@@ -1145,6 +1228,7 @@ class DeskServer(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", desk.port if port is None else port), Handler)
         self.desk = desk
         desk.port = self.server_address[1]
+        desk.phone.port = desk.phone_port if desk.phone_port is not None else desk.port + 1
         self.allowed_hosts = {f"127.0.0.1:{desk.port}", f"localhost:{desk.port}"}
 
     def handle_error(self, request, client_address):   # a dropped connection is not news

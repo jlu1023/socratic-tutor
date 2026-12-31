@@ -20,8 +20,8 @@ from __future__ import annotations
 import datetime as dt
 
 from .graph import CourseGraph, course_spec
-from .history import last_cues, read_log
-from .state import LEVELS, read_learner_model, read_progress, read_state
+from .history import last_cues, read_log, weak
+from .state import LEVELS, can_master, read_learner_model, read_progress, read_state
 
 READY = "learning"
 
@@ -53,7 +53,8 @@ def grill_items(v, courses: list[str], today: dt.date, limit: int = 0, mixed: bo
     """The ready concept nodes of `courses`, weakest first. Paths in `skip` (the
     relearn list) are left out and not counted as ready."""
     progress = read_progress(v)
-    cues, model = last_cues(read_log(v)), read_learner_model(v)
+    log = read_log(v)
+    cues, model, shaky = last_cues(log), read_learner_model(v), weak(log)
     items, counts = [], {}
     for ci, code in enumerate(courses):
         cg = CourseGraph(v, code)
@@ -68,6 +69,7 @@ def grill_items(v, courses: list[str], today: dt.date, limit: int = 0, mixed: bo
             items.append({"course": code, "name": name, "path": n, "module": cg.module_of[n],
                           "type": note.type, "state": s.to_json(),
                           "days_since_quizzed": (today - s.last_quizzed).days if s.last_quizzed else None,
+                          "weak": shaky.get(name), "can_master": can_master(s, today),
                           "last_cue": (cues.get(name) or [None])[-1],
                           "held_as": (model.get(name) or [{}])[-1].get("text"),
                           "_key": (LEVELS.index(s.mastery), s.last_quizzed or dt.date.min, ci, pos)})

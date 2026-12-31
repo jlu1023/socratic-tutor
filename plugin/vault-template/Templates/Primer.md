@@ -13,7 +13,7 @@ status: growing
 
 # {{title}}
 
-Name the file `<CODE> <Lecture|Week|Chapter|Module> <N> Overview - <Title>`. At most 500 words outside the diagram; `/learn:primer` writes these for you and `check-primer` lints them.
+Name the file `<CODE> <Lecture|Week|Chapter|Module> <N> Overview - <Title>`. At most 500 words outside the diagram and `Every idea in words`; `/learn:primer` writes these for you and `check-primer` lints them.
 
 **The question:** the question this unit answers.
 
@@ -31,6 +31,12 @@ flowchart LR
 1. Idea one: [[...]]
 2. Idea two: [[...]]
 3. Idea three: [[...]]
+
+## Every idea in words
+
+One line for every note of the unit; the marker is `focus`, `know it`, `not examined` or `probably not examined`.
+
+- **[[...]]** (know it): what it means in plain words first, then the formula, then one small number.
 
 ## Why it matters
 - How this kind of material is examined (from the Exam Profile, style only).

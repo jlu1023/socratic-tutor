@@ -27,7 +27,7 @@ This plugin adds a vault underneath it: every node is one of your own notes, the
 | **Generation** | You state the definition, predict the result or attempt the step before anything is revealed. | Producing an answer yourself is remembered better than reading it (Slamecka and Graf, 1978). |
 | **Spacing** | Reviews come back on a widening ladder of 1, 3, 7, 21 and 60 days. | Spreading study over time beats massing it (Cepeda and others, 2006). |
 | **Successive relearning** | Each topic is learned in three spaced passes: foundations, depth, use. | A few spaced rounds of retrieval give most of the durable gain (Rawson and Dunlosky, 2011). |
-| **Interleaving** | Warm-ups and `/learn:quiz mixed` mix courses and hide topic labels. | Mixing problem types makes you choose the method, which blocked practice never asks for (Rohrer and Taylor, 2007). |
+| **Interleaving** | Every review mixes a course's topics and hides their labels; `/learn:quiz mixed` keeps each course in its own section, since the gain comes from choosing between similar methods. | Mixing problem types makes you choose the method, which blocked practice never asks for (Rohrer and Taylor, 2007). |
 | **Definitions first** | You decide examples from the definition alone before trusting intuition. | Students' mental image of a concept can drift from its definition (Tall and Vinner, 1981). |
 | **Self-explanation** | "Why" follow-ups; a right answer with no reason counts as the edge, not as known. | Explaining each step to yourself improves understanding (Chi and others, 1989). |
 | **Hints, not answers** | A three-rung hint ladder; the full solution only on `SOLUTION PLEASE`. | In a field experiment, students given an answer-giving AI tutor did worse on later unaided exams, while a tutor that gave hints did not harm them (Bastani and others, 2025). |
@@ -43,12 +43,13 @@ Each note carries a `mastery` level and a `review` date, written only by the eng
 
 - `unseen` becomes `learning` on your first lock-in pass.
 - `learning` becomes `secure` on a pass at least 3 days later.
-- `secure` becomes `mastered` on a **teach-back** at least 21 days after that: you explain it in plain words, from memory, as to a friend. It is optional, and secure is enough for most ideas.
+- `secure` becomes `mastered` at least 21 days after that, when you get its part of an **exam-style question** right on your own; one question can cover several related ideas. A proof-heavy result can use a **teach-back** instead: you explain it in plain words, from memory, as to a friend. Secure is enough for most ideas.
 - Each pass moves the next review one rung up: 1, 3, 7, 21, then 60 days.
 - Any fail resets the interval to 1 day. One fail keeps the level, so a bad day costs only an early review; a second fail in a row drops one level.
 - A pass you marked `?` keeps the rung and the level (a guess is not evidence).
 - A **slip** (right idea, one small piece wrong) keeps the level, and the next day's review asks for that piece only. The same slip repeated counts as one fail in total, so slips alone never drop a level.
 - A late pass on an easy idea (two clean passes in a row before it) earns the wait: remembered after 30 days, it is due in 21, not 3. Harder ideas climb one rung at a time.
+- An early pass, before the review date, is practice: it keeps the rung and restarts the wait, so extra reviews never stretch a gap that was not tested.
 - With an exam date in the Timetable, a review that would land in the last two days before the exam is pulled into the week before it.
 
 The rungs are a practical schedule, not an optimum: the best gap depends on how long you need to remember something (Cepeda and others, 2008, found it grows with the retention interval). If you want a different ladder, change `LADDER` in `plugin/engine/vault_learning/state.py`. Every attempt is logged, and `stats` shows the pass rate of scheduled reviews by the days that really passed: 85 to 90% is the target, under 80 means the gap is too long, over 95 that it could be longer.
@@ -57,10 +58,14 @@ The rungs are a practical schedule, not an optimum: the best gap depends on how 
 
 The schedule decides what is due; the tutor decides what goes into a batch:
 
-- **Recent first.** What you learnt or last reviewed most recently comes first, so learning feeds straight into recall, and recent mistakes lead.
-- **A few long-overdue items in every batch.** Something untouched for about two weeks and at least one full interval late may still be known, so it stays an ordinary review: about one question in four, mixed across topics. Only a miss sends it back to be relearnt.
-- **No repeats from yesterday.** Yesterday's passes wait a day; at most two of yesterday's misses come back, in a clearly different form. Something first learnt yesterday does return today.
+- **Mixed by age.** A batch mixes what you last saw under a week ago, one to two weeks, two to four weeks and longer ago, with fewer questions the older the group (about 4, 3, 2 and 1 of 10). Something long untouched may still be known, so it is an ordinary review; only a miss sends it back to be relearnt.
+- **One section per course.** A mixed review shares its questions between courses in separate sections, with topics mixed inside each.
+- **No repeats from yesterday.** Yesterday's passes wait a day; at most two of yesterday's misses come back, in the same style with new numbers. Something first learnt yesterday does return today.
 - **Relearn on request.** Saying "I need to relearn this" takes those notes out of reviews until you have passed them again in `/learn:teach <course> relearn`.
+
+- **Nothing due: it asks first.** A review covers only what is due, then offers extra practice (weak spots first) and starts it only if you say yes.
+- **Weak spots.** Each session ends with your fails, slips and unsure answers, one line each, with the exact piece to fix.
+- **The question changes as you improve.** The same style while an idea is new or was just missed; once it is secure, a different kind of task each time.
 
 ## The fast pass
 

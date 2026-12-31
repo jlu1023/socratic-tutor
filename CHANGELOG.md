@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.10.0
+
+Teaching rules
+- `mastered` comes from an exam-style question: once a note has been secure for 21 days, getting its part of one right alone masters it, and one question can cover several related notes. Teach-backs remain for proof-heavy results.
+- The question style follows the stage: the same style while a note is new or was just missed, no hint of the method in the second review, and a different kind of task each time once it is secure.
+- Reviews are mixed by age (under 1 week, 1 to 2, 2 to 4, over 4 weeks, fewer questions the older) instead of recent first. `/learn:quiz mixed` has one section per course.
+- A review covers only what is due, then asks whether you want extra practice; it never starts it by itself. Each session closes with your weak spots.
+- Overviews have an `Every idea in words` section, one plain-words entry per note, which the fast pass teaches from.
+- Quizzes save their questions before posting them, so nothing is lost if the app closes.
+
+Engine
+- Fixed: two tabs saving at the same moment could lose results. Writes now wait for each other.
+- `record --exam`; `can_master` in `due`, `grill` and `show` (replaces `teach_back`); `weak` in `due` and `grill`.
+- A pass before the review date keeps the gap instead of lengthening it.
+- `check-primer` fails an overview updated from 27 December 2026 that leaves a note out of `Every idea in words` or gives only a formula, and lists older ones without the section.
+
+App
+- Photos from your phone: scan a code once, and photos you take land in the open chat. Off until you pair a phone; a separate listener that can only take photos. Still nothing to install.
+- The General tab answers quick questions directly and flags course questions for that course's next session (`Questions Asked.md`). It can have its own model and effort (`"general"` in `config.json`).
+
 ## 1.9.0
 
 Teaching rules

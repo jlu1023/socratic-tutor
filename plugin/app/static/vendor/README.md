@@ -9,6 +9,7 @@ Study Desk loads these from this folder, so the page needs no network. Each file
 | `marked.umd.js` | marked 18.2.1 (`lib/`) | MIT | `licenses/marked-LICENSE.md` |
 | `purify.min.js` | dompurify 3.4.18 (`dist/`) | Apache-2.0 or MPL-2.0 (used here under Apache-2.0) | `licenses/dompurify-LICENSE.txt` |
 | `mermaid.min.js` | mermaid 12.3.0 (`dist/`) | MIT | `licenses/mermaid-LICENSE.txt` |
+| `qrcode.js` | qrcode-generator 2.0.4 (`dist/`) | MIT | `licenses/qrcode-generator-LICENSE.txt` |
 
 `mermaid.min.js` is Mermaid's published bundle and so also contains Mermaid's own dependencies (D3, Cytoscape.js, dagre, lodash, Chevrotain, DOMPurify and others), each under its own licence as listed in the mermaid package.
 

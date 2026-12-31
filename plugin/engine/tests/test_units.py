@@ -207,3 +207,42 @@ def test_check_primer_allows_up_to_500_words(vault):
         return next(r["problems"] for r in out["results"] if r["primer"].endswith("Two"))
     assert words(350) == []
     assert any("(limit 500)" in p for p in words(520))
+
+
+WORDS_ENTRY = "- **[[{}]]** (focus): how far the price moves when the yield moves by one point. $x = 1$."
+
+
+def _words_problems(vault, entries, updated="2026-12-27"):
+    from vault_learning.primer_check import check_all
+    _folder_course(vault)
+    text = GOOD_PRIMER.replace("    unit: 2\n", f"    unit: 2\n    updated: {updated}\n")
+    if entries is not None:
+        body = "\n".join("    " + e for e in entries)
+        text = text.replace("    ## Before you start", f"    ## Every idea in words\n{body}\n\n    ## Before you start")
+    write(vault, "Courses/ZZ300/2 Two/ZZ300 Module 2 Overview - Two.md", text)
+    out = check_all(Vault(vault), "ZZ300", validate_diagrams=False)
+    return next(r["problems"] for r in out["results"] if r["primer"].endswith("Two"))
+
+
+def test_check_primer_needs_every_topic_in_words(vault):
+    _folder_course(vault)
+    nodes = [n["name"] for n in unit_json(Vault(vault), "ZZ300", "2")["node_list"]]
+    full = [WORDS_ENTRY.format(n) for n in nodes]
+    assert nodes and not [p for p in _words_problems(vault, full) if "words" in p or "marker" in p]
+    assert any(p.startswith("topics left out") and nodes[0] in p
+               for p in _words_problems(vault, [WORDS_ENTRY.format("Ant")]))
+    formula_only = full[1:] + [f"- **[[{nodes[0]}]]** (focus): $D^M = D/(1 + y)$."]
+    assert f"{nodes[0]}: no meaning in words, only a formula or a link" in _words_problems(vault, formula_only)
+    assert any("marker 'maybe'" in p for p in _words_problems(vault, [full[0].replace("focus", "maybe")]))
+
+
+def test_check_primer_asks_old_overviews_for_nothing_new(vault):
+    assert "missing '## Every idea in words'" in _words_problems(vault, None)
+    assert "missing '## Every idea in words'" not in _words_problems(vault, None, updated="2026-12-04")
+
+
+def test_check_primer_reads_markdown_links_in_words_entries(vault):
+    from vault_learning.primer_check import check_words
+    entry = "- **[Ant](../2%20Two/Ant.md)** (know it): a small insect that lives with many others in a nest."
+    assert check_words(entry, ["Ant"]) == []
+    assert check_words(entry, ["Ant", "Bee"]) == ["topics left out of 'Every idea in words': Bee"]

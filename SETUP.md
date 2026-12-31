@@ -88,7 +88,7 @@ or, without Claude Code, from the study folder (with the plugin's folder, shown 
 python3 <plugin>/app/serve.py          # Windows: py -3 <plugin>\app\serve.py
 ```
 
-It needs nothing beyond the Python you already have. It opens `http://127.0.0.1:8030`, which only your computer can reach; type the plugin's commands at its prompt (`/learn:teach COURSE101 next`, `/learn:quiz mixed`). Stop it with `/learn:app stop` or `serve.py --stop`.
+It needs nothing beyond the Python you already have. It opens `http://127.0.0.1:8030`, which only your computer can reach (pairing a phone for photos opens a second, photo-only port: see plugin/app/README.md); type the plugin's commands at its prompt (`/learn:teach COURSE101 next`, `/learn:quiz mixed`). Stop it with `/learn:app stop` or `serve.py --stop`.
 
 **Read this first.** The tutor inside Study Desk is Claude Code running in your study folder in permission mode `auto`: it reads and edits files and runs commands there **without stopping to ask you**, because a web page cannot show Claude Code's permission prompts. To change it:
 
@@ -175,7 +175,7 @@ The skills call the engine for you, but it is an ordinary command-line tool. Fro
 ```bash
 python3 <plugin>/engine/vl.py doctor
 python3 <plugin>/engine/vl.py due mixed
-python3 <plugin>/engine/vl.py due mixed --order recent --limit 6 --stale 2
+python3 <plugin>/engine/vl.py due mixed --order recent --limit 100 --stale 100
 python3 <plugin>/engine/vl.py --date 2026-02-01 record "Probability Measure" --result pass --cue notation
 python3 <plugin>/engine/vl.py proofs mixed
 python3 <plugin>/engine/vl.py record "Proof - Inclusion-Exclusion" --result pass --stage 1
@@ -184,8 +184,8 @@ python3 <plugin>/engine/vl.py grill COURSE101
 python3 <plugin>/engine/vl.py stats
 ```
 
-- `record` applies a result. `--result slip` is for one small piece wrong (`--repeat` if it is the same piece again), `--piece` for the check that follows it, and `--teach-back` for an explained note, the only way to `mastered`. `--confidence 2` marks an answer you were unsure of (a pass keeps its place on the ladder); `--cue` notes how the question was dressed. Every attempt is logged in `Courses/_learning/record-log.csv`. On a proof note it needs `--stage` (the scaffold stage attempted, 1 to 4) and writes the proof's own track.
-- `due` lists reviews and Error Log redos. Each review says whether it is `stale` (untouched for two weeks and at least one full interval late) and its `last_result`; `--order recent` puts the most recently studied first, and `--stale K` keeps up to K places for stale ones after `--limit` fresh ones. Upcoming exams from the Timetable are listed too.
+- `record` applies a result. `--result slip` is for one small piece wrong (`--repeat` if it is the same piece again), `--piece` for the check that follows it, `--exam` for a part of an exam-style question and `--teach-back` for an explained note, the two ways to `mastered`. `--confidence 2` marks an answer you were unsure of (a pass keeps its place on the ladder); `--cue` notes how the question was dressed. Every attempt is logged in `Courses/_learning/record-log.csv`. On a proof note it needs `--stage` (the scaffold stage attempted, 1 to 4) and writes the proof's own track.
+- `due` lists reviews and Error Log redos. Each review says whether it is `stale` (untouched for two weeks and at least one full interval late) its `last_result`, whether it is `weak` (a recent fail, slip or unsure answer) and whether it `can_master`; `--order recent` puts the most recently studied first, and `--stale K` keeps up to K places for stale ones after `--limit` fresh ones. Upcoming exams from the Timetable are listed too.
 - `relearn add|drop|list` keeps the notes you have said you need to relearn (`Courses/_learning/relearn.csv`): `due` and `grill` leave them out until a recorded pass takes them off.
 - `grill` lists a course's concept notes at `learning` or above, weakest first, for the concept grill; `proofs` lists the proof track; `stats` reads the attempt log (pass rate by the days that really passed, by confidence, by cue).
 - `anki push|pull` is the optional phone review above.
